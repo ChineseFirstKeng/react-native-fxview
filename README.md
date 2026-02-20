@@ -7,7 +7,7 @@
 FXView采用**预埋+注入**的设计模式：
 
 1. **预埋容器**：在应用的任何位置预埋`FXView`容器
-2. **动态注入**：通过`FXViewManager`在任何时间、任何位置动态注入React组件
+2. **动态注入**：通过`FXManager`在任何时间、任何位置动态注入React组件
 3. **全局控制**：支持跨组件、跨页面的全局UI管理和状态控制
 
 ## ✨ 功能特性
@@ -18,6 +18,8 @@ FXView采用**预埋+注入**的设计模式：
 - 👁️ **显示/隐藏控制** - 灵活控制组件的显示状态
 - 🌍 **全局访问** - 从应用的任何地方访问和管理UI
 - 🚀 **轻量级高性能** - 优化的渲染性能和内存管理
+- 📊 **组件状态查询** - 支持查询组件数量和可见状态
+- 🔄 **生命周期管理** - 支持视图的挂载和卸载回调
 
 ## 📦 安装
 
@@ -60,11 +62,11 @@ export default function App() {
 从应用的任何地方（甚至不同的页面或组件）动态注入UI：
 
 ```javascript
-import { FXViewManager } from 'react-native-fxview';
+import { FXManager } from 'react-native-fxview';
 import { Button, View, Text } from 'react-native';
 
 // 在headerArea注入一个搜索栏
-const searchBarController = FXViewManager.getInstance().add(
+const searchBarController = FXManager.add(
   <View style={{ backgroundColor: '#f0f0f0', padding: 10 }}>
     <Text>搜索栏组件</Text>
   </View>,
@@ -73,7 +75,7 @@ const searchBarController = FXViewManager.getInstance().add(
 );
 
 // 在bottomSheet注入一个弹窗
-const sheetController = FXViewManager.getInstance().add(
+const sheetController = FXManager.add(
   <View style={{ backgroundColor: 'white', padding: 20, borderRadius: 10 }}>
     <Text>底部弹窗内容</Text>
     <Button title="关闭" onPress={() => sheetController.hide()} />
@@ -108,8 +110,9 @@ searchBarController.remove();
 ### FXView Props
 
 - `fxViewId` (string, optional): 容器唯一标识符，用于后续注入组件时的定位
+- 支持所有标准的 `ViewProps` 属性
 
-### FXViewManager 主要方法
+### FXManager 主要方法
 
 #### 组件管理
 - `add(component, fxViewId?, category?, componentId?)` - 创建并显示组件
@@ -118,6 +121,7 @@ searchBarController.remove();
 - `hide(componentId, fxViewId?, category?)` - 隐藏组件
 - `update(componentId, newComponent, fxViewId?, category?)` - 更新组件内容
 - `remove(componentId, fxViewId?, category?)` - 移除组件
+- `removeLast(fxViewId?, category?)` - 移除最后一个组件（向后兼容）
 
 #### 批量操作
 - `clearAll(fxViewId?)` - 清空指定或所有容器
@@ -125,8 +129,17 @@ searchBarController.remove();
 
 #### 查询方法
 - `getComponents(fxViewId?, category?)` - 获取组件列表
+- `getComponentCount(fxViewId?)` - 获取组件数量
+- `getVisibleComponentCount(fxViewId?)` - 获取可见组件数量
 - `hasComponent(componentId, fxViewId?, category?)` - 检查组件是否存在
 - `isComponentVisible(componentId, fxViewId?, category?)` - 检查组件是否可见
+- `getLatestFXViewId()` - 获取最近使用的视图ID
+
+#### 视图管理
+- `registerView(fxViewId, updateCallback)` - 注册视图（内部使用）
+- `unregisterView(fxViewId)` - 注销视图（内部使用）
+- `registerLifecycleCallbacks(callbacks)` - 注册生命周期回调
+- `unregisterLifecycleCallbacks(callbacks)` - 注销生命周期回调
 
 ### 组件控制器 (FXComponentController)
 
@@ -154,6 +167,9 @@ searchBarController.remove();
 ### 5. A/B测试
 动态切换不同的UI组件进行A/B测试
 
+### 6. 实时通知系统
+在应用的指定位置动态显示通知和提示信息
+
 ## 🎯 最佳实践
 
 ### 分类管理
@@ -161,19 +177,19 @@ searchBarController.remove();
 
 ```javascript
 // 导航相关
-FXViewManager.getInstance().add(navComponent, 'header', 'navigation');
+FXManager.add(navComponent, 'header', 'navigation');
 
 // 弹窗相关
-FXViewManager.getInstance().add(modalComponent, 'overlay', 'modals');
+FXManager.add(modalComponent, 'overlay', 'modals');
 
 // 通知相关
-FXViewManager.getInstance().add(toastComponent, 'notification', 'notifications');
+FXManager.add(toastComponent, 'notification', 'notifications');
 ```
 
 ### 生命周期管理
 ```javascript
 // 创建时
-const controller = FXViewManager.getInstance().build(component, 'container');
+const controller = FXManager.build(component, 'container');
 
 // 需要时显示
 controller.show();
@@ -185,11 +201,26 @@ controller.hide();
 controller.remove();
 ```
 
+### 组件状态监控
+```javascript
+// 检查组件是否存在
+const exists = FXManager.hasComponent('myComponent', 'container');
+
+// 检查组件是否可见
+const visible = FXManager.isComponentVisible('myComponent', 'container');
+
+// 获取组件数量
+const count = FXManager.getComponentCount('container');
+
+// 获取可见组件数量
+const visibleCount = FXManager.getVisibleComponentCount('container');
+```
+
 ## 🔧 高级用法
 
 ### 生命周期回调
 ```javascript
-FXViewManager.getInstance().registerLifecycleCallbacks({
+FXManager.registerLifecycleCallbacks({
   didMount: (fxViewId) => console.log('FXView挂载:', fxViewId),
   willUnmount: (fxViewId) => console.log('FXView卸载:', fxViewId)
 });
@@ -198,10 +229,25 @@ FXViewManager.getInstance().registerLifecycleCallbacks({
 ### 组件查询和批量操作
 ```javascript
 // 获取所有导航组件
-const navComponents = FXViewManager.getInstance().getComponents(null, 'navigation');
+const navComponents = FXManager.getComponents(null, 'navigation');
 
 // 清空所有弹窗
-FXViewManager.getInstance().clearCategory('modals');
+FXManager.clearCategory('modals');
+
+// 清空指定容器的所有组件
+FXManager.clearAll('container');
+
+// 清空所有容器的所有组件
+FXManager.clearAll();
+```
+
+### 自动视图ID管理
+```javascript
+// 不指定fxViewId，使用自动生成的ID
+const controller = FXManager.add(component);
+
+// 获取最近使用的视图ID
+const latestViewId = FXManager.getLatestFXViewId();
 ```
 
 ## 📄 许可证
