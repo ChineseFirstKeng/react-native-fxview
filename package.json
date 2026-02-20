@@ -35,16 +35,16 @@
     "component-manager",
     "mobile-ui"
   ],
-  "author": "Your Name <your.email@example.com>",
+  "author": "ChineseFirstKeng",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/yourusername/react-native-fxview.git"
+    "url": "https://github.com/ChineseFirstKeng/react-native-fxview.git"
   },
   "bugs": {
-    "url": "https://github.com/yourusername/react-native-fxview/issues"
+    "url": "https://github.com/ChineseFirstKeng/react-native-fxview/issues"
   },
-  "homepage": "https://github.com/yourusername/react-native-fxview#readme",
+  "homepage": "https://github.com/ChineseFirstKeng/react-native-fxview#readme",
   "peerDependencies": {
     "react": ">=16.8.0",
     "react-native": ">=0.60.0"
