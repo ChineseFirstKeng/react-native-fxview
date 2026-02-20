@@ -1,6 +1,6 @@
 {
   "name": "react-native-fxview",
-  "version": "1.0.3-beta5",
+  "version": "1.0.3",
   "description": "A dynamic view component for React Native that allows runtime UI updates and component management",
   "main": "index.ts",
   "types": "index.d.ts",
