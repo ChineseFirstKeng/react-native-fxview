@@ -2,6 +2,11 @@
 
 一个革命性的React Native动态UI预埋框架，支持在任何位置预埋容器，然后通过全局管理器在运行时动态注入和控制React组件。
 
+## 📹 演示效果
+
+![FXView功能演示](https://github.com/ChineseFirstKeng/files/blob/main/Simulator%20Screen%20Recording%20-%20iPhone%2016%20Pro%20-%202026-02-22%20at%2000.29.17.gif?raw=true)
+
+
 ## 🎯 核心概念
 
 FXView采用**预埋+注入**的设计模式：
