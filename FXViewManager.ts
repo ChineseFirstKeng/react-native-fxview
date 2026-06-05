@@ -19,12 +19,59 @@ export class FXViewManager {
   );
   private viewLifecycleCallbacks: Array<FXLifecycleCallbacks> = [];
 
+  // 发布/订阅：FXView 自行订阅，Manager 只通知"数据变了"
+  private listeners: Map<string, Set<() => void>> = new Map();
+
   static getInstance(): FXViewManager {
     if (!FXViewManager.instance) {
       FXViewManager.instance = new FXViewManager();
     }
     return FXViewManager.instance;
   }
+
+  //#region ========== 订阅/通知 ==========
+
+  /**
+   * 订阅指定 view 的数据变更
+   * @param fxViewId 视图 ID
+   * @param callback 变更回调
+   * @returns 取消订阅函数
+   */
+  subscribe(fxViewId: string, callback: () => void): () => void {
+    if (!this.listeners.has(fxViewId)) {
+      this.listeners.set(fxViewId, new Set());
+    }
+    this.listeners.get(fxViewId)!.add(callback);
+    return () => {
+      this.listeners.get(fxViewId)?.delete(callback);
+    };
+  }
+
+  /**
+   * 通知指定 view 的所有订阅者数据已变更
+   * @param fxViewId 视图 ID
+   */
+  private notify(fxViewId: string): void {
+    this.listeners.get(fxViewId)?.forEach((cb) => cb());
+  }
+
+  /**
+   * 创建绑定到指定 viewId 的通知函数，供 ViewController 使用
+   * @param fxViewId 视图 ID
+   */
+  private createNotifyFn(fxViewId: string): () => void {
+    return () => this.notify(fxViewId);
+  }
+
+  /**
+   * 清理指定 viewId 的所有订阅者
+   * @param fxViewId 视图 ID
+   */
+  private clearListeners(fxViewId: string): void {
+    this.listeners.delete(fxViewId);
+  }
+
+  //#endregion
 
   //#region ========== 主要 API 方法 ==========
 
@@ -235,21 +282,18 @@ export class FXViewManager {
   /**
    * 注册视图（FXView 挂载时调用）
    * @param fxViewId 视图 ID
-   * @param updateCallback 更新回调函数
    * @returns 视图控制器
    */
-  registerView(fxViewId: string, updateCallback: () => void): FXViewController {
+  registerView(fxViewId: string): FXViewController {
     logger.log("FXViewManager", "registerView", fxViewId);
 
     let viewController = this.viewControllerMap.get(fxViewId);
 
     if (!viewController) {
-      viewController = new FXViewController(fxViewId);
+      viewController = new FXViewController(fxViewId, this.createNotifyFn(fxViewId));
       this.viewControllerMap.set(fxViewId, viewController);
     }
 
-    // 注册更新回调
-    viewController.registerUpdateCallback(updateCallback);
     this.fxViewIdQueue.remove(fxViewId);
     this.fxViewIdQueue.enqueue(fxViewId);
     this.viewLifecycleCallbacks.forEach((callback) => {
@@ -275,11 +319,11 @@ export class FXViewManager {
       return false;
     }
 
-    // 清空回调
-    viewController.registerUpdateCallback(undefined);
-
     // 清空所有组件
     viewController.clearAll();
+
+    // 清理该 view 的所有订阅者
+    this.clearListeners(fxViewId);
 
     // 从队列中移除
     this.fxViewIdQueue.remove(fxViewId);
@@ -435,7 +479,7 @@ export class FXViewManager {
         "FXViewManager",
         `FXViewController ${finalFXViewId} not registered, creating a temporary one`,
       );
-      viewController = new FXViewController(finalFXViewId);
+      viewController = new FXViewController(finalFXViewId, this.createNotifyFn(finalFXViewId));
       this.viewControllerMap.set(finalFXViewId, viewController);
     }
 

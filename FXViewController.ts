@@ -1,17 +1,28 @@
 import React from "react";
 import { FXComponentController, FXComponentItem } from "./types";
-import { FXCategoryController } from "./FXCategoryController";
+import { HeapType, PriorityOrder, PriorityQueue } from "./queue/PriorityQueue";
 import logger from "./logger/FXLogger";
+
+/**
+ * 分类数据：每个分类包含组件 Map 和优先队列
+ */
+interface CategoryData {
+  componentMap: Map<string, FXComponentItem>;
+  componentQueue: PriorityQueue<FXComponentItem>;
+}
 
 export class FXViewController {
   public fxViewId: string;
-  public updateCallback?: () => void;
 
-  // 存储各分类的控制器
-  private categoryControllerMap: Map<string, FXCategoryController> = new Map();
+  // 通知函数：数据变更时调用，由 Manager 注入
+  private notifyFn: () => void;
 
-  constructor(fxViewId: string) {
+  // 存储各分类的数据：Map<categoryId, CategoryData>
+  private categoryMap: Map<string, CategoryData> = new Map();
+
+  constructor(fxViewId: string, notifyFn: () => void) {
     this.fxViewId = fxViewId;
+    this.notifyFn = notifyFn;
   }
 
   //#region ========== 主要 API 方法 ==========
@@ -28,13 +39,33 @@ export class FXViewController {
     categoryId?: string,
     componentId?: string,
   ): FXComponentController {
+    const finalCategoryId = categoryId || "default";
+
     logger.info("FXViewController.add", `[${this.fxViewId}]`, {
-      categoryId,
+      categoryId: finalCategoryId,
       componentId,
     });
 
-    const categoryController = this.getCategoryControllerOrCreate(categoryId);
-    return categoryController.add(component, componentId);
+    const { componentMap, componentQueue } = this.getOrCreateCategory(finalCategoryId);
+    const finalComponentId = componentId || this.autoComponentId();
+
+    // 如果组件已存在，先移除旧的
+    if (componentMap.has(finalComponentId)) {
+      logger.warn(`Component ${finalComponentId} already exists, removing old one`);
+      this.removeComponent(finalCategoryId, finalComponentId);
+    }
+
+    const componentItem: FXComponentItem = {
+      componentId: finalComponentId,
+      component,
+      visible: true, // add 默认可见
+    };
+
+    componentMap.set(finalComponentId, componentItem);
+    componentQueue.enqueue(componentItem);
+    this.notifyFn();
+
+    return this.createController(finalCategoryId, finalComponentId);
   }
 
   /**
@@ -49,13 +80,34 @@ export class FXViewController {
     categoryId?: string,
     componentId?: string,
   ): FXComponentController {
+    const finalCategoryId = categoryId || "default";
+
     logger.info("FXViewController.build", `[${this.fxViewId}]`, {
-      categoryId,
+      categoryId: finalCategoryId,
       componentId,
     });
 
-    const categoryController = this.getCategoryControllerOrCreate(categoryId);
-    return categoryController.build(component, componentId);
+    const { componentMap, componentQueue } = this.getOrCreateCategory(finalCategoryId);
+    const finalComponentId = componentId || this.autoComponentId();
+
+    // 如果组件已存在，先移除旧的
+    if (componentMap.has(finalComponentId)) {
+      logger.warn(`Component ${finalComponentId} already exists, removing old one`);
+      this.removeComponent(finalCategoryId, finalComponentId);
+    }
+
+    const componentItem: FXComponentItem = {
+      componentId: finalComponentId,
+      component,
+      visible: false, // build 默认不可见
+    };
+
+    componentMap.set(finalComponentId, componentItem);
+    componentQueue.enqueue(componentItem);
+
+    // build 不触发更新，因为组件不可见
+
+    return this.createController(finalCategoryId, finalComponentId);
   }
 
   /**
@@ -69,15 +121,25 @@ export class FXViewController {
       componentId,
     });
 
-    const categoryController = this.getCategoryController(categoryId);
-    if (!categoryController) {
-      logger.warn(
-        `CategoryController ${categoryId || "default"} not found in view ${this.fxViewId}`,
-      );
+    const data = this.getCategory(categoryId);
+    if (!data) {
+      logger.warn(`Category ${categoryId || "default"} not found in view ${this.fxViewId}`);
       return;
     }
 
-    categoryController.show(componentId);
+    const componentItem = data.componentMap.get(componentId);
+    if (!componentItem) {
+      logger.warn(`Component ${componentId} not found in category ${categoryId || "default"}`);
+      return;
+    }
+
+    if (componentItem.visible) {
+      logger.info(`Component ${componentId} is already visible`);
+      return;
+    }
+
+    componentItem.visible = true;
+    this.notifyFn();
   }
 
   /**
@@ -91,15 +153,25 @@ export class FXViewController {
       componentId,
     });
 
-    const categoryController = this.getCategoryController(categoryId);
-    if (!categoryController) {
-      logger.warn(
-        `CategoryController ${categoryId || "default"} not found in view ${this.fxViewId}`,
-      );
+    const data = this.getCategory(categoryId);
+    if (!data) {
+      logger.warn(`Category ${categoryId || "default"} not found in view ${this.fxViewId}`);
       return;
     }
 
-    categoryController.hide(componentId);
+    const componentItem = data.componentMap.get(componentId);
+    if (!componentItem) {
+      logger.warn(`Component ${componentId} not found in category ${categoryId || "default"}`);
+      return;
+    }
+
+    if (!componentItem.visible) {
+      logger.info(`Component ${componentId} is already hidden`);
+      return;
+    }
+
+    componentItem.visible = false;
+    this.notifyFn();
   }
 
   /**
@@ -118,15 +190,26 @@ export class FXViewController {
       componentId,
     });
 
-    const categoryController = this.getCategoryController(categoryId);
-    if (!categoryController) {
-      logger.warn(
-        `CategoryController ${categoryId || "default"} not found in view ${this.fxViewId}`,
-      );
+    const data = this.getCategory(categoryId);
+    if (!data) {
+      logger.warn(`Category ${categoryId || "default"} not found in view ${this.fxViewId}`);
       return;
     }
 
-    categoryController.update(componentId, component);
+    const componentItem = data.componentMap.get(componentId);
+    if (!componentItem) {
+      logger.warn(`Component ${componentId} not found in category ${categoryId || "default"}`);
+      return;
+    }
+
+    componentItem.component = component;
+
+    // 只有在组件可见时才触发更新
+    if (componentItem.visible) {
+      this.notifyFn();
+    } else {
+      logger.info(`Component ${componentId} is hidden, update without re-render`);
+    }
   }
 
   /**
@@ -140,20 +223,30 @@ export class FXViewController {
       componentId,
     });
 
-    const categoryController = this.getCategoryController(categoryId);
-    if (!categoryController) {
-      logger.warn(
-        `CategoryController ${categoryId || "default"} not found in view ${this.fxViewId}`,
-      );
+    const finalCategoryId = categoryId || "default";
+    const data = this.categoryMap.get(finalCategoryId);
+
+    if (!data) {
+      logger.warn(`Category ${finalCategoryId} not found in view ${this.fxViewId}`);
       return;
     }
 
-    categoryController.remove(componentId);
-
-    // 如果该分类没有组件了，删除整个分类控制器
-    if (categoryController.getComponentCount() === 0) {
-      this.removeCategory(categoryId);
+    const componentItem = data.componentMap.get(componentId);
+    if (!componentItem) {
+      logger.warn(`Component ${componentId} not found in category ${finalCategoryId}`);
+      return;
     }
+
+    // 从 Map 和队列中删除
+    data.componentMap.delete(componentId);
+    data.componentQueue.remove(componentItem);
+
+    // 如果该分类没有组件了，清理分类数据
+    if (data.componentMap.size === 0) {
+      this.categoryMap.delete(finalCategoryId);
+    }
+
+    this.notifyFn();
   }
 
   /**
@@ -165,20 +258,19 @@ export class FXViewController {
       categoryId,
     });
 
-    const categoryController = this.getCategoryController(categoryId);
-    if (!categoryController) {
-      logger.warn(
-        `CategoryController ${categoryId || "default"} not found in view ${this.fxViewId}`,
-      );
+    const data = this.getCategory(categoryId);
+    if (!data) {
+      logger.warn(`Category ${categoryId || "default"} not found in view ${this.fxViewId}`);
       return;
     }
 
-    categoryController.removeLast();
-
-    // 如果该分类没有组件了，删除整个分类控制器
-    if (categoryController.getComponentCount() === 0) {
-      this.removeCategory(categoryId);
+    const lastComponent = data.componentQueue.peek();
+    if (!lastComponent) {
+      logger.warn(`No component to remove in category ${categoryId || "default"}`);
+      return;
     }
+
+    this.remove(lastComponent.componentId, categoryId);
   }
 
   /**
@@ -187,14 +279,12 @@ export class FXViewController {
   clearAll(): void {
     logger.info("FXViewController.clearAll", `[${this.fxViewId}]`);
 
-    this.categoryControllerMap.forEach((controller) => {
-      controller.clearAll();
-    });
-    this.categoryControllerMap.clear();
-    logger.info(
-      "FXViewController.clearAll done",
-      this.categoryControllerMap.size,
-    );
+    const hadComponents = this.categoryMap.size > 0;
+    this.categoryMap.clear();
+
+    if (hadComponents) {
+      this.notifyFn();
+    }
   }
 
   /**
@@ -207,46 +297,28 @@ export class FXViewController {
       categoryId: finalCategoryId,
     });
 
-    const categoryController = this.getCategoryController(categoryId);
-    if (!categoryController) {
-      logger.warn(
-        `CategoryController ${finalCategoryId} not found in view ${this.fxViewId}`,
-      );
+    if (!this.categoryMap.has(finalCategoryId)) {
+      logger.warn(`Category ${finalCategoryId} not found in view ${this.fxViewId}`);
       return;
     }
 
-    categoryController.clearAll();
-    this.categoryControllerMap.delete(finalCategoryId);
-  }
-
-  /**
-   * 注册更新回调
-   * @param callback 更新回调函数
-   */
-  registerUpdateCallback(callback?: () => void): void {
-    this.updateCallback = callback;
-
-    // 将回调传递给所有已存在的分类控制器
-    this.categoryControllerMap.forEach((controller) => {
-      controller.registerUpdateCallback(callback);
-    });
+    this.categoryMap.delete(finalCategoryId);
+    this.notifyFn();
   }
 
   /**
    * 获取组件列表
-   * @param filterOptions 过滤选项
+   * @param categoryId 分类 ID（可选，不传则返回所有分类的组件）
    * @returns 组件列表
    */
   getComponents(categoryId?: string): FXComponentItem[] {
     const result: FXComponentItem[] = [];
 
-    this.categoryControllerMap.forEach((categoryController, category) => {
-      // 如果指定了类别，只处理指定类别
+    this.categoryMap.forEach((data, category) => {
       if (categoryId && categoryId !== category) {
         return;
       }
-      const categoryComponents = categoryController.getComponents();
-      result.push(...categoryComponents);
+      result.push(...data.componentQueue.getAll());
     });
 
     return result;
@@ -258,8 +330,8 @@ export class FXViewController {
    */
   getComponentCount(): number {
     let count = 0;
-    this.categoryControllerMap.forEach((controller) => {
-      count += controller.getComponentCount();
+    this.categoryMap.forEach((data) => {
+      count += data.componentMap.size;
     });
     return count;
   }
@@ -270,8 +342,10 @@ export class FXViewController {
    */
   getVisibleComponentCount(): number {
     let count = 0;
-    this.categoryControllerMap.forEach((controller) => {
-      count += controller.getVisibleComponentCount();
+    this.categoryMap.forEach((data) => {
+      for (const item of data.componentMap.values()) {
+        if (item.visible) count++;
+      }
     });
     return count;
   }
@@ -284,13 +358,12 @@ export class FXViewController {
    */
   hasComponent(componentId: string, categoryId?: string): boolean {
     if (categoryId) {
-      const controller = this.getCategoryController(categoryId);
-      return controller?.hasComponent(componentId) ?? false;
+      const data = this.getCategory(categoryId);
+      return data?.componentMap.has(componentId) ?? false;
     }
 
-    // 如果没有指定分类，搜索所有分类
-    for (const controller of this.categoryControllerMap.values()) {
-      if (controller.hasComponent(componentId)) {
+    for (const data of this.categoryMap.values()) {
+      if (data.componentMap.has(componentId)) {
         return true;
       }
     }
@@ -305,15 +378,13 @@ export class FXViewController {
    */
   isComponentVisible(componentId: string, categoryId?: string): boolean {
     if (categoryId) {
-      const controller = this.getCategoryController(categoryId);
-      return controller?.isVisible(componentId) ?? false;
+      const data = this.getCategory(categoryId);
+      return data?.componentMap.get(componentId)?.visible ?? false;
     }
 
-    // 如果没有指定分类，搜索所有分类
-    for (const controller of this.categoryControllerMap.values()) {
-      if (controller.hasComponent(componentId)) {
-        return controller.isVisible(componentId);
-      }
+    for (const data of this.categoryMap.values()) {
+      const item = data.componentMap.get(componentId);
+      if (item) return item.visible ?? false;
     }
     return false;
   }
@@ -323,51 +394,100 @@ export class FXViewController {
   //#region ========== 私有方法 ==========
 
   /**
-   * 获取分类控制器
+   * 获取分类数据
    * @param categoryId 分类 ID
-   * @returns 分类控制器或 null
+   * @returns 分类数据或 null
    */
-  private getCategoryController(
-    categoryId?: string,
-  ): FXCategoryController | null {
+  private getCategory(categoryId?: string): CategoryData | null {
     const finalCategoryId = categoryId || "default";
-    return this.categoryControllerMap.get(finalCategoryId) || null;
+    return this.categoryMap.get(finalCategoryId) || null;
   }
 
   /**
-   * 获取或创建分类控制器
+   * 获取或创建分类数据
    * @param categoryId 分类 ID
-   * @returns 分类控制器
+   * @returns 分类数据
    */
-  private getCategoryControllerOrCreate(
-    categoryId?: string,
-  ): FXCategoryController {
+  private getOrCreateCategory(categoryId?: string): CategoryData {
     const finalCategoryId = categoryId || "default";
 
-    let categoryController = this.categoryControllerMap.get(finalCategoryId);
-
-    if (!categoryController) {
-      categoryController = new FXCategoryController(
-        this.fxViewId,
-        finalCategoryId,
-        this.updateCallback,
-      );
-      this.categoryControllerMap.set(finalCategoryId, categoryController);
+    let data = this.categoryMap.get(finalCategoryId);
+    if (!data) {
+      data = {
+        componentMap: new Map(),
+        componentQueue: new PriorityQueue(HeapType.MAX_HEAP, PriorityOrder.FIFO),
+      };
+      this.categoryMap.set(finalCategoryId, data);
     }
 
-    return categoryController;
+    return data;
   }
 
   /**
-   * 删除分类控制器
-   * @param categoryId 分类 ID
+   * 内部移除组件（不触发空分类清理，供 add/build 的覆盖逻辑使用）
    */
-  private removeCategory(categoryId?: string): void {
+  private removeComponent(categoryId: string | undefined, componentId: string): void {
     const finalCategoryId = categoryId || "default";
-    logger.info("FXViewController.removeCategory", `[${this.fxViewId}]`, {
-      categoryId: finalCategoryId,
+
+    const data = this.categoryMap.get(finalCategoryId);
+    if (!data) return;
+
+    const componentItem = data.componentMap.get(componentId);
+    if (!componentItem) return;
+
+    data.componentMap.delete(componentId);
+    data.componentQueue.remove(componentItem);
+
+    if (data.componentMap.size === 0) {
+      this.categoryMap.delete(finalCategoryId);
+    }
+  }
+
+  /**
+   * 创建组件控制器
+   * @param categoryId 分类 ID
+   * @param componentId 组件 ID
+   * @returns 组件控制器
+   */
+  private createController(categoryId: string, componentId: string): FXComponentController {
+    logger.info("FXViewController.createController", `[${this.fxViewId}]`, {
+      categoryId,
+      componentId,
     });
-    this.categoryControllerMap.delete(finalCategoryId);
+
+    return {
+      show: () => this.show(componentId, categoryId),
+      hide: () => this.hide(componentId, categoryId),
+      remove: () => this.remove(componentId, categoryId),
+      update: (component: React.ReactNode) => this.update(componentId, component, categoryId),
+      getFxViewId: () => this.fxViewId,
+      getCategoryId: () => categoryId,
+      getComponentId: () => componentId,
+      getComponent: () => {
+        const data = this.categoryMap.get(categoryId);
+        return data?.componentMap.get(componentId)?.component;
+      },
+      isVisible: () => this.isComponentVisible(componentId, categoryId),
+      exists: () => this.hasComponent(componentId, categoryId),
+    };
+  }
+
+  /**
+   * 自动生成 componentId
+   * @returns 生成的 componentId
+   */
+  private autoComponentId(): string {
+    return `component_${Date.now()}_${Math.random()
+      .toString(36)
+      .substring(2, 9)}`;
+  }
+
+  /**
+   * 注册更新回调（已废弃：改用构造函数注入的 notifyFn）
+   * @deprecated 使用构造函数的 notifyFn 参数替代
+   */
+  registerUpdateCallback(_callback?: () => void): void {
+    // 保留方法签名以向后兼容，但不再使用
   }
 
   //#endregion

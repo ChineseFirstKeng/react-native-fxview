@@ -18,6 +18,8 @@ export default class FXView extends Component<FXViewProps, FXViewState> {
   };
 
   private viewId: string;
+  private mounted: boolean = false;
+  private unsubscribe?: () => void;
 
   constructor(props: FXViewProps) {
     super(props);
@@ -29,9 +31,19 @@ export default class FXView extends Component<FXViewProps, FXViewState> {
 
   componentDidMount() {
     logger.log("FXView", `mounted with viewId: ${this.viewId}`);
-    // 注册到视图管理器
-    FXManager.registerView(this.viewId, this.updateComponents);
-    // 初始更新
+    this.mounted = true;
+
+    // 注册视图（不再传 callback，Manager 不持有 UI 引用）
+    FXManager.registerView(this.viewId);
+
+    // 自行订阅数据变更
+    this.unsubscribe = FXManager.subscribe(this.viewId, () => {
+      if (this.mounted) {
+        this.updateComponents();
+      }
+    });
+
+    // 初始同步一次当前数据
     this.updateComponents();
   }
 
@@ -40,19 +52,35 @@ export default class FXView extends Component<FXViewProps, FXViewState> {
     const newViewId = this.props.fxViewId || this.viewId;
 
     if (newViewId !== this.viewId) {
-      // ID 变化时重新注册
+      // ID 变化时：取消旧订阅、注销旧视图、重新订阅
       logger.log("FXView", `updated changed: ${this.viewId}`);
-      FXManager.unregisterView(this.viewId);
-      this.viewId = newViewId;
 
-      FXManager.registerView(this.viewId, this.updateComponents);
+      this.unsubscribe?.();
+      FXManager.unregisterView(this.viewId);
+
+      this.viewId = newViewId;
+      FXManager.registerView(this.viewId);
+
+      this.unsubscribe = FXManager.subscribe(this.viewId, () => {
+        if (this.mounted) {
+          this.updateComponents();
+        }
+      });
+
       this.updateComponents();
     }
   }
 
   componentWillUnmount() {
     logger.log("FXView", `unmounted: ${this.viewId}`);
-    // 注销视图（会自动清理所有组件和回调）
+
+    // 先标记为未挂载，防止异步回调触发 setState
+    this.mounted = false;
+
+    // 取消订阅（同步、确定性，不存在时序问题）
+    this.unsubscribe?.();
+
+    // 注销视图（会自动清理所有组件）
     FXManager.unregisterView(this.viewId);
   }
 
