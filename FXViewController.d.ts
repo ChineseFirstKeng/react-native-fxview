@@ -2,9 +2,9 @@ import React from "react";
 import { FXComponentController, FXComponentItem } from "./types";
 export declare class FXViewController {
     fxViewId: string;
-    updateCallback?: () => void;
-    private categoryControllerMap;
-    constructor(fxViewId: string);
+    private notifyFn;
+    private categoryMap;
+    constructor(fxViewId: string, notifyFn: () => void);
     /**
      * 创建并显示组件
      * @param component 组件内容
@@ -61,13 +61,8 @@ export declare class FXViewController {
      */
     clearCategory(categoryId?: string): void;
     /**
-     * 注册更新回调
-     * @param callback 更新回调函数
-     */
-    registerUpdateCallback(callback?: () => void): void;
-    /**
      * 获取组件列表
-     * @param filterOptions 过滤选项
+     * @param categoryId 分类 ID（可选，不传则返回所有分类的组件）
      * @returns 组件列表
      */
     getComponents(categoryId?: string): FXComponentItem[];
@@ -96,21 +91,37 @@ export declare class FXViewController {
      */
     isComponentVisible(componentId: string, categoryId?: string): boolean;
     /**
-     * 获取分类控制器
+     * 获取分类数据
      * @param categoryId 分类 ID
-     * @returns 分类控制器或 null
+     * @returns 分类数据或 null
      */
-    private getCategoryController;
+    private getCategory;
     /**
-     * 获取或创建分类控制器
+     * 获取或创建分类数据
      * @param categoryId 分类 ID
-     * @returns 分类控制器
+     * @returns 分类数据
      */
-    private getCategoryControllerOrCreate;
+    private getOrCreateCategory;
     /**
-     * 删除分类控制器
-     * @param categoryId 分类 ID
+     * 内部移除组件（不触发空分类清理，供 add/build 的覆盖逻辑使用）
      */
-    private removeCategory;
+    private removeComponent;
+    /**
+     * 创建组件控制器
+     * @param categoryId 分类 ID
+     * @param componentId 组件 ID
+     * @returns 组件控制器
+     */
+    private createController;
+    /**
+     * 自动生成 componentId
+     * @returns 生成的 componentId
+     */
+    private autoComponentId;
+    /**
+     * 注册更新回调（已废弃：改用构造函数注入的 notifyFn）
+     * @deprecated 使用构造函数的 notifyFn 参数替代
+     */
+    registerUpdateCallback(_callback?: () => void): void;
 }
 //# sourceMappingURL=FXViewController.d.ts.map

@@ -10,6 +10,8 @@ interface FXViewState {
 export default class FXView extends Component<FXViewProps, FXViewState> {
     state: FXViewState;
     private viewId;
+    private mounted;
+    private unsubscribe?;
     constructor(props: FXViewProps);
     componentDidMount(): void;
     componentDidUpdate(_prevProps: FXViewProps): void;

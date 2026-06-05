@@ -6,7 +6,30 @@ export declare class FXViewManager {
     private viewControllerMap;
     private fxViewIdQueue;
     private viewLifecycleCallbacks;
+    private listeners;
     static getInstance(): FXViewManager;
+    /**
+     * 订阅指定 view 的数据变更
+     * @param fxViewId 视图 ID
+     * @param callback 变更回调
+     * @returns 取消订阅函数
+     */
+    subscribe(fxViewId: string, callback: () => void): () => void;
+    /**
+     * 通知指定 view 的所有订阅者数据已变更
+     * @param fxViewId 视图 ID
+     */
+    private notify;
+    /**
+     * 创建绑定到指定 viewId 的通知函数，供 ViewController 使用
+     * @param fxViewId 视图 ID
+     */
+    private createNotifyFn;
+    /**
+     * 清理指定 viewId 的所有订阅者
+     * @param fxViewId 视图 ID
+     */
+    private clearListeners;
     /**
      * 创建并显示组件
      * @param component 组件内容
@@ -74,10 +97,9 @@ export declare class FXViewManager {
     /**
      * 注册视图（FXView 挂载时调用）
      * @param fxViewId 视图 ID
-     * @param updateCallback 更新回调函数
      * @returns 视图控制器
      */
-    registerView(fxViewId: string, updateCallback: () => void): FXViewController;
+    registerView(fxViewId: string): FXViewController;
     /**
      * 注销视图（FXView 卸载时调用）
      * @param fxViewId 视图 ID
