@@ -141,8 +141,9 @@ searchBarController.remove();
 - `getLatestFXViewId()` - 获取最近使用的视图ID
 
 #### 视图管理
-- `registerView(fxViewId, updateCallback)` - 注册视图（内部使用）
+- `registerView(fxViewId)` - 注册视图（内部使用）
 - `unregisterView(fxViewId)` - 注销视图（内部使用）
+- `subscribe(fxViewId, callback)` - 订阅视图数据变更（内部使用）
 - `registerLifecycleCallbacks(callbacks)` - 注册生命周期回调
 - `unregisterLifecycleCallbacks(callbacks)` - 注销生命周期回调
 
